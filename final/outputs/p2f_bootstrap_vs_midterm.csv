@@ -1,0 +1,9 @@
+metric,mean_diff,ci_lo,ci_hi,p_new_better,baseline
+ROC_AUC,0.0068,-0.0067,0.0201,0.826,midterm re-fit (same code)
+LogLoss,-0.0086,-0.0196,0.0016,0.939,midterm re-fit (same code)
+F1,-0.0039,-0.0226,0.0133,0.357,midterm re-fit (same code)
+PR_AUC,0.0109,-0.0041,0.0282,0.91,midterm re-fit (same code)
+ROC_AUC,0.0038,-0.0094,0.0173,0.695,midterm as in Part 1
+LogLoss,-0.0069,-0.0179,0.0036,0.884,midterm as in Part 1
+F1,-0.0028,-0.023,0.016,0.38,midterm as in Part 1
+PR_AUC,0.006,-0.0087,0.0223,0.758,midterm as in Part 1

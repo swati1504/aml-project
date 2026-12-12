@@ -1,0 +1,7 @@
+learner,single_cv_LL,two_part_cv_LL,single_val_LL,two_part_val_LL,single_cv_AUC,two_part_cv_AUC,val_dLL_phase_I,val_dLL_phase_II,val_dLL_phase_III,stop_AUC_val,comp_AUC_on_completed_val
+"HGB, midterm inputs",0.5973,0.5962,0.5794,0.5717,0.7301,0.7276,-0.0158,-0.0056,-0.0019,0.747,0.7552
+"pooled LR, midterm inputs",0.5973,0.5961,0.5797,0.577,0.726,0.726,-0.0077,-0.0014,0.0007,0.744,0.7563
+"CatBoost, midterm inputs",0.5899,0.5873,0.5731,0.5646,0.7375,0.7384,-0.0177,-0.0008,-0.0068,0.7393,0.7583
+HGB + PubMedBERT features,0.5879,0.5845,0.5805,0.5756,0.7422,0.7431,-0.0075,-0.0108,0.0036,0.7404,0.7554
+CatBoost + PubMedBERT features,0.5786,0.576,0.5666,0.5632,0.7501,0.7519,-0.0141,-0.0001,0.0038,0.7499,0.7668
+MLP: multi-task vs factorised,0.5816,0.5825,0.5783,0.5813,0.7447,0.7432,0.0043,0.0032,0.0016,,

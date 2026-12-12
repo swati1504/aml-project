@@ -38,3 +38,19 @@ final/
   PART1_NOTES_FOR_REPORT.md             # numbers, methods and insights for the write-up
 ```
 Put the Final Part 1 Kaggle CSVs in `data/` (repo root, git-ignored), then run step0 before the analysis notebook.
+
+## Final project, Part 2 (`final/`)
+```
+final/
+  part2_step1_embeddings.ipynb    # step 1: frozen sentence embeddings (PubMedBERT; MiniLM control) -> data/cache/emb_*.npz (~50 + ~8 min CPU)
+  part2_step2_base_models.ipynb   # step 2: midterm code (verbatim) + new features/learners; fits every base model on every split,
+                                  #         caches predictions in data/cache/p2_preds_*.pkl (~1.5 h from scratch; seconds when cached)
+  part2_analysis.ipynb            # step 3: stacking, ablations, significance, temporal holdout, stopping reasons, figures, Kaggle file (~1 min)
+  outputs/part2_final_submission.csv   # Part 2 Kaggle submission (public LB 0.58143)
+  outputs/part2_final_submission_alt_midterm_level.csv  # optional diagnostic: same ranking, midterm's per-phase level
+  outputs/p2f_*.csv  figures/p2f_*.png # Final Part 2 results
+  PART2_NOTES_FOR_REPORT.md       # numbers, methods and insights for the write-up
+```
+Data: `outcome_{train,val,test}.csv`, `sample_submission.csv` (Part 2 Kaggle) and `stopping_reason_{train,val}.csv` (Part 1 Kaggle) in `data/`.
+Run the three notebooks in order from `final/`.
+Extra packages: `sentence-transformers`, `torch`, `catboost` (plus the midterm's `rdkit`, `scikit-learn`).
