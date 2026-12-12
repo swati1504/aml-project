@@ -2,15 +2,13 @@
 
 Everything here comes from the code in `final/`. Raw numbers are in `final/outputs/p2f_*.csv`, and figures are in `final/figures/p2f_*.png`.
 
-| File | What it does | Runtime (M2, 8 GB, CPU) |
+Same layout as Part 1: three notebooks, run in order from `final/`, each handing its results to the next through files.
+
+| Notebook | What it does | Runtime (M2, 8 GB, CPU) |
 |---|---|---|
-| `part2_embed.py minilm` / `pubmedbert` | Frozen sentence embeddings of the criteria (inclusion and exclusion pooled separately, as in HINT), disease names and drug names → `data/cache/emb_*.npz` | ~8 min / ~50 min |
-| `part2_experiments.py dev` | Every base model on val (fit on train) and on 5 grouped CV folds of train → prediction cache | ~1 h |
-| `part2_experiments.py final` | Final base models: fit on train+val → test, plus 5 grouped folds of train+val (stacker training) | ~20 min |
-| `part2_experiments.py th` | Temporal holdout: fit on ≤2009 → predict 2010–13 | ~15 min |
-| `part2_analysis.ipynb` | All tables, ablations, significance, stopping-reason analysis, figures, Kaggle file (runs from the cache) | ~1 min |
-| `midterm_lib.py` | The midterm feature and model code, **copied verbatim** from `part1_step0_reproduce_midterm.ipynb` (= `midterm/part2.ipynb`) | |
-| `p2lib.py` | New feature blocks, new learners, two-part model, stacker, evaluation helpers | |
+| `part2_step1_embeddings.ipynb` | Frozen sentence embeddings (PubMedBERT; MiniLM as a general-domain control) of the criteria (inclusion and exclusion pooled separately, as in HINT), disease names and drug names → `data/cache/emb_*.npz` | ~50 min + ~8 min |
+| `part2_step2_base_models.ipynb` | The midterm feature/model code (**copied verbatim**, as in `part1_step0_reproduce_midterm.ipynb`) + the new features and learners. Fits every base model on every split (dev: val + 5 CV folds; final: test + 5 folds of train+val; temporal holdout) → prediction cache. Ends with a reproducibility check. | ~1.5 h from scratch; seconds with the cache |
+| `part2_analysis.ipynb` | Stacking, all tables, ablations, significance, temporal holdout, stopping-reason analysis, figures, Kaggle file | ~1 min |
 
 Data: the Part 2 Kaggle CSVs plus `stopping_reason_{train,val}.csv` go in `data/` at the repo root (git-ignored). Extra packages: `sentence-transformers`, `torch`, `catboost`.
 
@@ -103,11 +101,13 @@ Results:
 - Test: every base model is refit on train + val; the stacker is fit on 5-fold OOF predictions over train + val. Predictions are clipped to [0.02, 0.98], as in the midterm.
 
 **How the design was selected** (honest accounting):
-- Light tuning on 3 grouped CV folds of train: LR C ∈ {0.1, 0.3, 1}, embedding scale α ∈ {0.25, 0.5, 1}; MLP width, dropout, weight decay and epochs.
+- Light tuning on val + 2 grouped CV folds of train: LR C ∈ {0.1, 0.3, 1}, embedding scale α ∈ {0.25, 0.5, 1}; MLP width, dropout, weight decay and epochs.
   The first MLP (20 epochs, dropout 0.3) overfit badly; 10 epochs with heavy dropout fixed it.
+  - **Caveat:** this tuning used the MiniLM inputs, and those MiniLM embeddings later turned out to be corrupted by a checkpoint-ordering bug (see "Reproducibility" below).
+    The settings were kept as they were, without re-tuning, for every model, including the PubMedBERT ones. So the PubMedBERT models run at fixed, not-specifically-tuned settings. That is conservative, not optimistic.
 - CatBoost settings were not tuned.
 - The final stack was chosen on **cross-fitted CV log loss** among ~15 candidate stacks. Their spread (±0.002) is much smaller than the gain over the midterm (0.014), so the selection effect is minor.
-- Val was used only to confirm.
+- Apart from that tuning, val was used only to confirm.
 
 ---
 
@@ -136,17 +136,27 @@ Results:
 
 | Learner | none | MiniLM | PubMedBERT |
 |---|---|---|---|
-| pooled LR | 0.5973 | 0.5989 | **0.5850** |
-| HGB | 0.5973 | 0.5960 | **0.5879** |
-| two-part HGB | 0.5962 | 0.5927 | **0.5845** |
+| pooled LR | 0.5973 | 0.5874 | **0.5850** |
+| HGB | 0.5973 | 0.5886 | **0.5879** |
+| two-part HGB | 0.5962 | 0.5859 | **0.5845** |
 | CatBoost | 0.5899 | – | **0.5786** |
 | two-part CatBoost | 0.5873 | – | **0.5760** |
-| MLP multi-task | – | 0.6101 | **0.5816** |
+| MLP multi-task | – | 0.5865 | **0.5816** |
 
-- **Biomedical embeddings help every learner** (−0.009 to −0.012 CV LL). General-domain MiniLM gives almost nothing (−0.004 to +0.002), and the MiniLM MLP is the worst model.
-  - On val (1,013 trials, noisier) PubMedBERT helps LR, CatBoost, two-part CatBoost and the MLP, but not HGB / two-part HGB (+0.001 / +0.004).
-- *Domain matters more than the idea of embeddings.* Criteria are full of clinical vocabulary (lab thresholds, drug classes, comorbidities) that a general-domain encoder maps poorly.
-  This is the same reason HINT used BioBERT.
+Val log loss, none / MiniLM / PubMedBERT:
+- pooled LR 0.5797 / **0.5723** / 0.5758
+- HGB 0.5794 / **0.5739** / 0.5805
+- two-part HGB 0.5717 / **0.5712** / 0.5756
+- MLP – / **0.5727** / 0.5783
+
+- **Frozen sentence embeddings help every learner.** In CV, PubMedBERT improves each learner by 0.009–0.012, and MiniLM by 0.009–0.010 where both were run.
+- **Biomedical vs general-domain matters little.**
+  - PubMedBERT is ahead of MiniLM in CV by only 0.001–0.005; the largest gap is for the MLP, which sees the raw vectors.
+  - On val, MiniLM is ahead in every row.
+  - Both differences are within the noise of either split.
+- *What matters is a semantic representation at all*, not biomedical pretraining specifically. Paraphrases and synonyms land close together, and similar past trials can be retrieved (`eknn`).
+  We kept PubMedBERT because it was slightly best in CV, the selection criterion. MiniLM would have done about as well.
+- These are the corrected MiniLM numbers. An earlier MiniLM file was corrupted (see "Reproducibility"); with it, MiniLM looked useless, which would have been a wrong conclusion.
 
 **(ii) Two-part model vs single model, same learner and inputs** (`p2f_two_part.csv`):
 
@@ -167,10 +177,13 @@ Results:
 Ordered boosting and symmetric trees overfit less on 8k noisy rows with high-cardinality target-encoded features (Prokhorenkova et al. 2018).
 
 **(iv) Multi-task auxiliary heads** (`p2f_mlp_aux_sweep.csv`, Fig. 5).
-- MiniLM inputs, auxiliary weight 0 / 0.25 / 0.5 / 1 / 2: CV LL 0.6146 / 0.6115 / 0.6101 / **0.6088** / 0.6106; CV AUC 0.704 → 0.710.
-- PubMedBERT inputs: single 0.5858 → multi-task **0.5816** CV LL.
-- So the auxiliary stopped/reason supervision consistently helps the MLP in CV, as a regulariser and a source of extra signal (Caruana 1997).
-- On val the effect is flat or slightly negative for MiniLM (0.5820 → 0.5827); it helps for PubMedBERT (0.5817 → 0.5783).
+- MiniLM inputs, auxiliary weight 0 / 0.25 / 0.5 / 1 / 2:
+  - CV LL 0.5887 / 0.5870 / **0.5865** / 0.5876 / 0.5919
+  - val LL 0.5766 / 0.5741 / 0.5727 / **0.5720** / 0.5745
+  - CV AUC 0.736 → 0.738 (at 0.5) → 0.734 (at 2)
+- PubMedBERT inputs, single → multi-task (weight 0.5): CV LL 0.5858 → **0.5816**, val 0.5817 → **0.5783**.
+- **A moderate auxiliary weight helps the MLP in CV and on val, with both encoders** (−0.002 to −0.004). The stopped/reason supervision acts as a regulariser and a source of extra signal (Caruana 1997).
+- Too much weight (2.0) starts to hurt: the auxiliary tasks crowd out the main one. Weight 0.5 (used throughout) is the CV optimum.
 - Inside the final stack, swapping the multi-task MLP for the single-task one changes nothing (≤0.0001). The benefit is real for the MLP but redundant once the two-part CatBoost carries the stop signal.
 
 ### 3.3 Stack ladder and ablations (`p2f_stacks.csv`, Fig. 3)
@@ -180,7 +193,7 @@ Ordered boosting and symmetric trees overfit less on 8k noisy rows with high-car
 | + CatBoost (midterm inputs) | 6 | 0.5679 | 0.760 | 0.5834 | 0.741 |
 | + two-part HGB & LR (midterm inputs) | 9 | 0.5677 | 0.761 | 0.5851 | 0.740 |
 | + two-part CatBoost (midterm inputs) | 6 | 0.5637 | 0.764 | 0.5824 | 0.743 |
-| + MiniLM models (LR, HGB, two-part HGB, MLP) | 9 | 0.5665 | 0.762 | 0.5833 | 0.742 |
+| + MiniLM models (LR, HGB, two-part HGB, MLP) | 9 | 0.5622 | 0.763 | 0.5756 | 0.750 |
 | + PubMedBERT models (LR, HGB, two-part HGB, MLP) | 9 | 0.5652 | 0.762 | 0.5734 | 0.754 |
 | **FINAL: + CatBoost, two-part CatBoost, LR, MLP-MT (PubMedBERT)** | 9 | **0.5609** | **0.765** | **0.5712** | **0.756** |
 | final, unconstrained stacker | 9 | 0.5608 | 0.766 | 0.5710 | 0.756 |
@@ -190,12 +203,14 @@ Ordered boosting and symmetric trees overfit less on 8k noisy rows with high-car
 | final − LR (TF-IDF + PubMedBERT) | 8 | 0.5608 | 0.766 | 0.5711 | 0.756 |
 | final − MLP-MT | 8 | 0.5606 | 0.763 | 0.5717 | 0.755 |
 | final − all 5 midterm bases | 4 | 0.5621 | 0.764 | 0.5714 | 0.756 |
-| final, MiniLM instead of PubMedBERT (LR, MLP) | 9 | 0.5598 | 0.765 | 0.5725 | 0.755 |
+| final, MiniLM instead of PubMedBERT (LR, MLP) | 9 | 0.5593 | 0.766 | 0.5717 | 0.755 |
 
 **What the ladder shows**
-- **The embeddings are the largest single gain in CV** (−0.012 for the PubMedBERT models). The two-part CatBoost is the largest on val (−0.006 with midterm inputs alone).
-  Both are needed for the final −0.014 CV / −0.009 val.
-- **The same models with MiniLM give only −0.002 CV.** Domain-specific pretraining is what matters.
+- **The embeddings are the largest single gain in CV:** −0.012 for the PubMedBERT models, −0.010 for the same models with MiniLM.
+  The two-part CatBoost is the largest on val (−0.006 with midterm inputs alone). Both are needed for the final −0.014 CV / −0.009 val.
+- **The encoder choice is within noise at the stack level.**
+  - PubMedBERT models vs MiniLM models: CV 0.5734 vs 0.5756, but val 0.5652 vs 0.5622.
+  - Swapping the final model's LR and MLP to MiniLM: CV +0.0005, val −0.0016.
 - **Leave-one-out:** removing the two-part CatBoost costs the most (+0.0017 val, +0.0012 CV). CatBoost and MLP-MT cost +0.0005 CV each.
   The LR base is redundant given the others (±0.0001). The 5 midterm bases add little (+0.0002 CV, +0.0012 val). The four new bases together carry the model.
 - **Year trend:** it helps in CV (0.5715 → 0.5712) and hurts slightly on val (0.5597 → 0.5609). Both are within noise. It is kept for test, where the time shift is real: it was worth 0.005 Kaggle log loss for the midterm (Part 1 Q2), and see the temporal holdout below.
@@ -357,7 +372,7 @@ Actual success rate 2010–13: 0.646 / 0.567 / 0.774.
 *Theory:*
 1. **Same signal, lower variance.** HINT learns its BioBERT/MPNN/GRAM encoders and a 13-node interaction graph end-to-end, one model per phase, on a few thousand trials per phase.
    That is a high-variance estimator for this sample size.
-   We use the same kind of knowledge (domain-pretrained text embeddings) *frozen*, feed it to strongly regularised learners, and average them by stacking. This sits at a much better point of the bias–variance trade-off, and stacking further reduces variance (Wolpert 1992; Breiman 1996).
+   We use the same kind of knowledge (pretrained text embeddings) *frozen*, feed it to strongly regularised learners, and average them by stacking. This sits at a much better point of the bias–variance trade-off, and stacking further reduces variance (Wolpert 1992; Breiman 1996).
 2. **Pooled phases.** HINT trains separate per-phase networks. Our learners pool all phases with phase intercepts, so Phase I (1.2k trials) borrows strength from Phase II.
    Part 1 found HINT's largest miss in Phase I (mean prediction 0.49 vs a recent base rate of 0.66).
 3. **Time.** Success rates rise steeply with start year, and the test set is 2014–21. HINT has no time input. Our per-phase year trend (capped at 2013) tracks the drift; this was worth 0.005 Kaggle LL for the midterm.
@@ -369,19 +384,20 @@ Actual success rate 2010–13: 0.646 / 0.567 / 0.774.
 - The midterm already beat HINT by 0.018 on Kaggle (Part 1 Q2). The final model improves on the midterm in CV (−0.014), on val (−0.007 to −0.009) and on the temporal holdout (−0.015), so its expected test log loss is lower still. Kaggle confirms it: **0.58143**, 0.029 below HINT and 0.011 below the midterm.
 - On test, the final model agrees with HINT's ranking even less than the midterm did (Spearman 0.49 / 0.62 / 0.69 vs 0.55 / 0.67 / 0.74).
   Its gains come from signals HINT does not use: the stop/complete structure, time, track record and similar-trial outcomes. HINT's Phase I mean (0.49) remains far below every recent base rate, while the final model's is 0.585.
-- The PubMedBERT vs MiniLM comparison shows that domain knowledge in the text representation is what helps. That is HINT's strength too, which suggests HINT's deficit comes from how it is trained and combined, not from what it encodes.
+- Frozen text embeddings help every learner, and a general-domain encoder helps almost as much as a biomedical one. So the gain comes from adding semantic text features to well-regularised learners, not from a special encoder.
+  HINT already has semantic text features (BioBERT), so its deficit cannot be about what it encodes. It points to how HINT is trained and combined: per-phase end-to-end training, no time trend, no calibration on this distribution.
 
 ---
 
 ## 5. Ranked insights for the discussion
-1. **Domain-specific frozen embeddings were the biggest lever** (−0.012 CV LL for the stack, and help in every learner). General-domain embeddings were worthless here.
+1. **Frozen sentence embeddings were the biggest lever** (−0.010 to −0.012 CV LL for the stack; they help every learner). A biomedical encoder was only marginally better than a general-domain one in CV, and not on val.
 2. **Modelling the two failure processes separately helps every learner**, most in Phase I, and gives an interpretable P(stopped) for free. Stopping labels are useful as targets even though they are unavailable at test time.
 3. **A better learner on the same features (CatBoost) is worth as much as some new features.**
 4. **The gain is in ranking, not calibration or thresholded decisions.** Errors at 0.5 by stopping reason barely move, and efficacy failures stay unpredictable (70% error).
 5. **Validation noise is large** (bootstrap CI ±0.01 LL on 1,013 trials). Grouped CV on 8k trials and a temporal holdout are needed to trust a 0.01 improvement.
 
 ## 6. Negative results and limitations (worth one paragraph)
-- MiniLM embeddings: no gain. A factorised two-part MLP: no gain over multi-task heads. Per-phase stacker weights: no gain. The stacker's C: no effect.
+- Biomedical vs general-domain encoder: little difference (PubMedBERT ahead by 0.001–0.005 CV, MiniLM ahead on val). A factorised two-part MLP: no gain over multi-task heads. Per-phase stacker weights: no gain. The stacker's C: no effect.
 - The multi-task MLP's advantage over single-task disappears inside the final stack. The LR base and the 5 midterm bases are redundant in the final stack.
 - The year trend is ambiguous on val (helps CV, hurts val by 0.001). It is kept for the documented time shift.
 - **Test-period level** (§3.8): the final model predicts ~0.03 lower mean success on test than the midterm. The temporal holdout says its level is right one to four years ahead, but test reaches eight years ahead. The diagnostic submission measures the effect.
@@ -389,9 +405,19 @@ Actual success rate 2010–13: 0.646 / 0.567 / 0.774.
 - No fine-tuning of the language model: CPU only (8 GB, no GPU). Fine-tuning PubMedBERT on our labels might help further, but would be high-variance at this data size.
 - The val predictions are slightly worse with the re-fit midterm (0.570) than in Part 1 (0.568) because of library versions. Both comparisons are reported.
 
+## Reproducibility
+- **Step 2 ends with a refit check.** The four new final-stack models and the midterm HGB are refit from scratch on the val split. They reproduce the cached predictions exactly (max difference 0.0).
+- **Embedding bug, found and fixed while moving the code into notebooks.**
+  - The embedding step sorted unique strings by length only. Ties came out in Python's set order, which differs between processes, and the MiniLM run had been resumed from checkpoints in a new process.
+  - Result: most MiniLM vectors were attached to the wrong string of the same length. A fresh re-encoding of 440 sampled strings gave cosine as low as −0.10 with the stored vectors.
+  - Fix: a deterministic order (length, then alphabetical). MiniLM was then recomputed and every MiniLM model refit; the recomputed file matches a fresh encoding (cosine 1.00000).
+  - The PubMedBERT file matched a fresh re-encoding exactly, so **the final model, its predictions and the Kaggle score are unaffected.**
+  - The MiniLM-based conclusions changed (§3.2): MiniLM was not useless, it helps almost as much as PubMedBERT.
+  - The LR and MLP settings had been tuned on the corrupted MiniLM inputs (val + 2 CV folds) and were kept without re-tuning (§2).
+
 ## Suggested figures for the report (6-page limit)
 - `p2f_fig3_stack_ladder.png`: must-have (the ablation story in one figure).
-- `p2f_fig2_representation.png`: must-have (none vs MiniLM vs PubMedBERT).
+- `p2f_fig2_representation.png`: must-have (none vs MiniLM vs PubMedBERT: embeddings help, encoder choice matters little).
 - `p2f_fig4_error_by_reason.png`: the required stopping-reason analysis.
 - `p2f_fig1_failure_modes.png`: motivation for the two-part model (optional if space is tight).
 - `p2f_fig6_test_predictions.png`: test predictions vs HINT / midterm / base rates (optional).
