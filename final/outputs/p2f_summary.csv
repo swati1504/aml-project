@@ -1,0 +1,5 @@
+model,val_LL,val_AUC,cv_LL,cv_AUC,kaggle_LL,temporal_holdout_LL
+Pretrained HINT (Part 1),,,,,0.6108,
+Midterm model (val predictions as in Part 1),0.5682,0.7606,,,0.5927,
+Midterm model (same-code re-fit),0.5698,0.7577,0.5855,0.7389,,0.56
+Final model,0.5609,0.7649,0.5712,0.756,0.5814,0.5454

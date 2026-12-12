@@ -38,3 +38,20 @@ final/
   PART1_NOTES_FOR_REPORT.md             # numbers, methods and insights for the write-up
 ```
 Put the Final Part 1 Kaggle CSVs in `data/` (repo root, git-ignored), then run step0 before the analysis notebook.
+
+## Final project, Part 2 (`final/`)
+```
+final/
+  midterm_lib.py                 # midterm Part 2 feature + model code, copied verbatim (the baseline)
+  p2lib.py                       # Final Part 2 code: embedding features, two-part model, multi-task MLP, stacker, evaluation
+  part2_embed.py                 # step 1: frozen sentence embeddings (MiniLM, PubMedBERT) -> data/cache/emb_*.npz (~10 + ~50 min CPU)
+  part2_experiments.py           # step 2: fit all base models on all splits, cache predictions (dev ~1 h, final ~20 min, th ~15 min; CPU)
+  part2_analysis.ipynb           # step 3: stacking, ablations, significance, temporal holdout, stopping reasons, figures, Kaggle file (~2 min)
+  outputs/part2_final_submission.csv   # Part 2 Kaggle submission
+  outputs/part2_final_submission_alt_midterm_level.csv  # optional diagnostic: same ranking, midterm's per-phase level
+  outputs/p2f_*.csv  figures/p2f_*.png # Final Part 2 results
+  PART2_NOTES_FOR_REPORT.md      # numbers, methods and insights for the write-up
+```
+Data: `outcome_{train,val,test}.csv`, `sample_submission.csv` (Part 2 Kaggle) and `stopping_reason_{train,val}.csv` (Part 1 Kaggle) in `data/`.
+Run from `final/`: `python part2_embed.py minilm && python part2_embed.py pubmedbert`, then `python part2_experiments.py all`, then the notebook.
+Extra packages: `sentence-transformers`, `torch`, `catboost` (plus the midterm's `rdkit`, `scikit-learn`).

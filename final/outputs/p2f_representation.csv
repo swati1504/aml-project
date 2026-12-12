@@ -1,0 +1,8 @@
+,cv_LL,cv_LL,cv_LL,val_LL,val_LL,val_LL
+,none,MiniLM,PubMedBERT,none,MiniLM,PubMedBERT
+pooled LR,0.5973,0.5989,0.585,0.5797,0.5808,0.5758
+HGB,0.5973,0.596,0.5879,0.5794,0.5839,0.5805
+two-part HGB,0.5962,0.5927,0.5845,0.5717,0.572,0.5756
+CatBoost,0.5899,,0.5786,0.5731,,0.5666
+two-part CatBoost,0.5873,,0.576,0.5646,,0.5632
+MLP multi-task,,0.6101,0.5816,,0.5827,0.5783
